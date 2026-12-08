@@ -1,0 +1,40 @@
+name: SecretScan
+description: Scan the repository and its full Git history for leaked secrets.
+branding: { icon: shield, color: gray-dark }
+inputs:
+  path:     { description: Directory to scan,                         default: "." }
+  history:  { description: Scan full Git history (needs fetch-depth 0), default: "true" }
+  fail-on:  { description: "Fail at this severity or above (low|medium|high|critical|never)", default: high }
+  config:   { description: Path to .secretscan.yml,                   default: "" }
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with: { python-version: "3.12" }
+    - name: Install SecretScan
+      shell: bash
+      run: pip install --quiet "$GITHUB_ACTION_PATH"
+    - name: Scan
+      id: scan
+      shell: bash
+      env:   # inputs go through env vars, never interpolated into the script (prevents injection)
+        IN_PATH: ${{ inputs.path }}
+        IN_HISTORY: ${{ inputs.history }}
+        IN_FAIL: ${{ inputs.fail-on }}
+        IN_CONFIG: ${{ inputs.config }}
+      run: |
+        args=(scan "$IN_PATH" --format sarif --output secretscan.sarif --fail-on "$IN_FAIL")
+        [ "$IN_HISTORY" = "true" ] && args+=(--history)
+        [ -n "$IN_CONFIG" ] && args+=(--config "$IN_CONFIG")
+        rc=0; secretscan "${args[@]}" || rc=$?
+        echo "rc=$rc" >> "$GITHUB_OUTPUT"
+    - name: Upload SARIF to code scanning
+      uses: github/codeql-action/upload-sarif@v3
+      if: always()
+      continue-on-error: true   # code scanning needs a public repo or GitHub Advanced Security
+      with: { sarif_file: secretscan.sarif, category: secretscan }
+    - name: Enforce threshold
+      shell: bash
+      env: { RC: "${{ steps.scan.outputs.rc }}" }
+      run: |
+        if [ "${RC:-0}" != "0" ]; then echo "::error::SecretScan found secrets (exit $RC)"; exit "$RC"; fi

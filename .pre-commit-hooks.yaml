@@ -1,0 +1,7 @@
+- id: secretscan
+  name: SecretScan
+  description: Block commits that contain secrets
+  entry: secretscan scan-staged --fail-on medium
+  language: python
+  pass_filenames: false
+  always_run: true
