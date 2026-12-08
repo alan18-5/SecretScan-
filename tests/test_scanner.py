@@ -130,6 +130,7 @@ def test_specific_rule_suppresses_generic_duplicate():
 
 
 def test_scan_repo_https_clone_kwargs(tmp_path, monkeypatch):
+    from types import SimpleNamespace
     import secretscan.gitscan as gs
 
     source_repo = _repo(tmp_path / "src")
@@ -146,12 +147,12 @@ def test_scan_repo_https_clone_kwargs(tmp_path, monkeypatch):
         return orig_clone(str(tmp_path / "src"), to_path)
 
     monkeypatch.setattr(gs.Repo, "clone_from", staticmethod(fake_clone))
-    monkeypatch.setattr(gs.sys, "platform", "win32")
+    monkeypatch.setattr(gs, "sys", SimpleNamespace(platform="win32"))
     res_win = scan_repo("https://github.com/example/repo", Scanner())
     assert "kill_after_timeout" not in calls[-1]
     assert res_win.commits_scanned == 1
 
-    monkeypatch.setattr(gs.sys, "platform", "linux")
+    monkeypatch.setattr(gs, "sys", SimpleNamespace(platform="linux"))
     res_linux = scan_repo("https://github.com/example/repo", Scanner())
     assert calls[-1]["kill_after_timeout"] == 300
     assert res_linux.commits_scanned == 1
